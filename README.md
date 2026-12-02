@@ -5,15 +5,15 @@
 | **Disciplina** | IMD0040 · Linguagem de Programação II · Turma T02 (2026.2) |
 | **Professor** | Jerffeson Gomes Dutra |
 | **Atividade** | Unidade 03 · Aplicação orientada a objetos com CRUD |
-| **Repositório** | *(a publicar no GitHub)* |
+| **Repositório** | *https://github.com/danilo7x/autoservice* |
 
 | Integrante | Matrícula |
 |---|---|
-| Danilo Souza Almeida | *(preencher)* |
-| Davi Alves do Nascimento | *(preencher)* |
-| Artur Medeiros Cunha Maciel Dantas | *(preencher)* |
-| Eduardo Queiroz Cavalcanti Gomes | *(preencher)* |
-| Mailson Pessoa de Oliveira Filho | *(preencher)* |
+| Danilo Souza Almeida |
+| Davi Alves do Nascimento |
+| Artur Medeiros Cunha Maciel Dantas |
+| Eduardo Queiroz Cavalcanti Gomes |
+| Mailson Pessoa de Oliveira Filho | 
 
 ---
 
