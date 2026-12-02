@@ -9,11 +9,12 @@
 
 | Integrante | Matrícula |
 |---|---|
-| Danilo Souza Almeida |
-| Davi Alves do Nascimento |
-| Artur Medeiros Cunha Maciel Dantas |
-| Eduardo Queiroz Cavalcanti Gomes |
-| Mailson Pessoa de Oliveira Filho | 
+| Danilo Souza Almeida | 20250033123
+| Davi Alves do Nascimento | 20240025549
+| Nicolas David | 20250036054
+| Artur Medeiros Cunha Maciel Dantas | 20250041312
+| Eduardo Queiroz Cavalcanti Gomes | 20250033947
+| Mailson Pessoa de Oliveira Filho | 20230051492
 
 ---
 
