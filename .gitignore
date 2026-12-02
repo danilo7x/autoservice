@@ -1,0 +1,13 @@
+# Compilação
+out/
+target/
+*.class
+
+# Dados gerados em tempo de execução
+dados/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.DS_Store

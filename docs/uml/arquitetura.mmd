@@ -1,0 +1,115 @@
+classDiagram
+direction LR
+
+class AppWeb {
+  +main(String[] args)$
+}
+class ServidorWeb {
+  +rota(String metodo, String caminho, Acao a)
+  +iniciar(int porta) int
+}
+class ApiAutoService {
+  +registrar(ServidorWeb s)
+  +aplicarRegrasAutomaticas()
+}
+class Mapeador
+class Json
+
+class Contexto {
+  +banco() BancoDeDados
+  +sessao() Sessao
+  +salvar()
+}
+class Sessao {
+  -Usuario usuario
+  +exigir(Permissao p) Usuario
+  +pode(Permissao p) boolean
+}
+class ServicoAutenticacao {
+  +entrar(String login, String senha) Usuario
+  +sair()
+}
+class ServicoUsuario
+class ServicoCliente
+class ServicoEstoque
+class ServicoOrdemServico
+class ServicoPagamento {
+  +verificarAdimplencia(Cliente c)
+}
+class ServicoRelatorio
+class ServicoCompras {
+  +verificarReposicao() List~SolicitacaoCompra~
+  +encomendar(Long id)
+  +receber(Long id) List~OrdemServico~
+}
+class ServicoRecomendacao {
+  +recomendarPara(OrdemServico os) List~Recomendacao~
+  +combinacoesFrequentes(int limite) List~Combinacao~
+}
+class ServicoRelacionamento {
+  +registrarEntrega(OrdemServico os, LocalDate d) List~LembreteCliente~
+  +alertasOleo() List~AlertaVeiculo~
+  +registrarContato(Long id, String anotacao)
+}
+
+class Repositorio~T~ {
+  <<interface>>
+  +salvar(T e) T
+  +buscarPorId(Long id) Optional~T~
+  +listarTodos() List~T~
+  +buscar(Predicate~T~ filtro) List~T~
+  +remover(Long id) boolean
+}
+class RepositorioMemoria~T~ {
+  -Map~Long,T~ registros
+  -long sequencia
+}
+class BancoDeDados {
+  +getUsuarios() Repositorio~Usuario~
+  +getClientes() Repositorio~Cliente~
+  +getVeiculos() Repositorio~Veiculo~
+  +getPecas() Repositorio~Peca~
+  +getServicos() Repositorio~Servico~
+  +getOrdens() Repositorio~OrdemServico~
+  +getCompras() Repositorio~SolicitacaoCompra~
+  +getLembretes() Repositorio~LembreteCliente~
+}
+class ArquivoDados {
+  +carregar() BancoDeDados
+  +salvar(BancoDeDados b)
+}
+class DadosIniciais {
+  +popular(BancoDeDados b)$
+}
+
+AppWeb --> ServidorWeb
+AppWeb --> ApiAutoService
+AppWeb --> ArquivoDados
+AppWeb ..> DadosIniciais
+ApiAutoService --> Mapeador
+ApiAutoService ..> Json
+ApiAutoService --> ServicoOrdemServico
+ApiAutoService --> ServicoCompras
+ApiAutoService --> ServicoRelacionamento
+ApiAutoService --> ServicoRecomendacao
+ApiAutoService --> ServicoAutenticacao
+ServicoOrdemServico --> ServicoPagamento
+ServicoOrdemServico --> ServicoCompras
+ServicoOrdemServico --> ServicoRelacionamento
+ServicoRecomendacao --> ServicoRelacionamento
+ServicoCompras --> Contexto
+ServicoRelacionamento --> Contexto
+ServicoRelatorio --> ServicoPagamento
+ServicoAutenticacao --> Contexto
+ServicoOrdemServico --> Contexto
+ServicoCliente --> Contexto
+ServicoEstoque --> Contexto
+ServicoUsuario --> Contexto
+ServicoPagamento --> Contexto
+ServicoRelatorio --> Contexto
+Contexto --> BancoDeDados
+Contexto --> ArquivoDados
+Contexto --> Sessao
+Repositorio~T~ <|.. RepositorioMemoria~T~
+BancoDeDados "1" *-- "8" RepositorioMemoria~T~
+ArquivoDados ..> BancoDeDados : serializa

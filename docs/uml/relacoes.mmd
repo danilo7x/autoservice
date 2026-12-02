@@ -1,0 +1,65 @@
+classDiagram
+direction LR
+
+class Cliente
+class Veiculo
+class TipoVeiculo {
+  <<enumeration>>
+}
+class OrdemServico
+class Orcamento
+class ItemOrcamento {
+  <<abstract>>
+}
+class ItemServico
+class ItemPeca
+class Peca
+class Servico
+class Usuario
+class Perfil {
+  <<enumeration>>
+}
+class Mecanico
+class Pagamento {
+  <<abstract>>
+}
+class PagamentoPix
+class PagamentoCartao
+class PagamentoBoleto
+class Garantia
+class EventoOS
+class StatusOS {
+  <<enumeration>>
+}
+class SolicitacaoCompra
+class LembreteCliente
+class AlertaOleo {
+  <<record>>
+}
+
+Usuario <|-- Mecanico
+ItemOrcamento <|-- ItemServico
+ItemOrcamento <|-- ItemPeca
+Pagamento <|-- PagamentoPix
+Pagamento <|-- PagamentoCartao
+Pagamento <|-- PagamentoBoleto
+
+Cliente "1" -- "0..*" Veiculo : possui
+Veiculo "0..*" --> "1" TipoVeiculo
+Usuario "0..*" --> "1" Perfil
+OrdemServico "0..*" --> "1" Veiculo : atende
+OrdemServico "0..*" --> "1" Cliente
+OrdemServico "0..*" --> "0..1" Mecanico : executada por
+OrdemServico "1" *-- "1" Orcamento
+OrdemServico "1" *-- "1..*" EventoOS : histórico
+OrdemServico "1" *-- "0..1" Pagamento
+OrdemServico "1" *-- "0..1" Garantia
+OrdemServico "0..*" --> "0..1" OrdemServico : origem da garantia
+OrdemServico --> StatusOS
+Orcamento "1" *-- "0..*" ItemOrcamento : itens
+ItemPeca "0..*" --> "1" Peca
+ItemServico ..> Servico : copia dados
+SolicitacaoCompra "0..*" --> "1" Peca : repõe
+LembreteCliente "0..*" --> "1" Veiculo : lembra
+LembreteCliente "0..*" --> "0..1" OrdemServico : origem / retorno
+Veiculo ..> AlertaOleo : troca de óleo

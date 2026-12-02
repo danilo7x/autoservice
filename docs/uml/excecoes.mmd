@@ -1,0 +1,42 @@
+classDiagram
+direction TB
+
+class RuntimeException
+class AutoServiceException
+class DadoInvalidoException
+class RegraNegocioException
+class AcessoNegadoException
+class AutenticacaoException
+class RegistroNaoEncontradoException
+class PersistenciaException
+class TransicaoInvalidaException {
+  -StatusOS atual
+  -StatusOS destino
+}
+class OrcamentoExpiradoException
+class EstoqueInsuficienteException
+class MecanicoIndisponivelException
+class DescontoNaoAutorizadoException
+class PagamentoPendenteException
+class GarantiaExpiradaException
+class ClienteInadimplenteException
+class VeiculoComOSAtivaException
+class RegistroVinculadoException
+
+RuntimeException <|-- AutoServiceException
+AutoServiceException <|-- DadoInvalidoException
+AutoServiceException <|-- RegraNegocioException
+AutoServiceException <|-- AcessoNegadoException
+AutoServiceException <|-- AutenticacaoException
+AutoServiceException <|-- RegistroNaoEncontradoException
+AutoServiceException <|-- PersistenciaException
+RegraNegocioException <|-- TransicaoInvalidaException
+RegraNegocioException <|-- OrcamentoExpiradoException
+RegraNegocioException <|-- EstoqueInsuficienteException
+RegraNegocioException <|-- MecanicoIndisponivelException
+RegraNegocioException <|-- DescontoNaoAutorizadoException
+RegraNegocioException <|-- PagamentoPendenteException
+RegraNegocioException <|-- GarantiaExpiradaException
+RegraNegocioException <|-- ClienteInadimplenteException
+RegraNegocioException <|-- VeiculoComOSAtivaException
+RegraNegocioException <|-- RegistroVinculadoException

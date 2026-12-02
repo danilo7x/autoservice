@@ -1,0 +1,367 @@
+classDiagram
+direction TB
+
+class Entidade {
+  <<abstract>>
+  -Long id
+  +getId() Long
+  +atribuirId(Long id)
+}
+
+class Usuario {
+  -String nome
+  -String login
+  -String senha
+  -Perfil perfil
+  -boolean ativo
+  +autenticar(String senha)
+  +possuiPermissao(Permissao p) boolean
+  +podeOperar(OrdemServico os) boolean
+  +getDescontoMaximo() BigDecimal
+  +desativar()
+  +reativar()
+}
+class Mecanico {
+  -EnumSet~Especialidade~ especialidades
+  -boolean habilitadoPesados
+  -int capacidadeSimultanea
+  -int osEmExecucao
+  +podeOperar(OrdemServico os) boolean
+  +verificarQualificacao(OrdemServico os)
+  ~assumirExecucao()
+  ~liberarExecucao()
+}
+
+class Cliente {
+  -String nome
+  -String cpf
+  -String telefone
+  -String email
+  -List~Veiculo~ veiculos
+  +adicionarVeiculo(Veiculo v)
+  ~removerVeiculo(Veiculo v)
+}
+
+class Veiculo {
+  -TipoVeiculo tipo
+  -String placa
+  -String marca
+  -String modelo
+  -int ano
+  -int quilometragem
+  -int kmUltimaRevisao
+  -Integer kmUltimaTrocaOleo
+  -LocalDate dataUltimaTrocaOleo
+  +calcularMaoDeObra(BigDecimal precoBase) BigDecimal
+  +avaliarTrocaOleo(LocalDate hoje, int kmEstimado) AlertaOleo
+  +isRevisaoVencida() boolean
+  +exigeMecanicoPesados() boolean
+  +atualizarQuilometragem(int km)
+  +transferirPara(Cliente novo)
+}
+
+class Peca {
+  -String codigo
+  -String descricao
+  -BigDecimal precoUnitario
+  -int quantidadeEstoque
+  -int estoqueMinimo
+  -String categoria
+  -String fornecedor
+  +temDisponivel(int qtd) boolean
+  +baixarEstoque(int qtd)
+  +reporEstoque(int qtd)
+  +atingiuEstoqueMinimo() boolean
+  +calcularQuantidadeAEncomendar(int demanda) int
+  +ajustarInventario(int contagem)
+}
+class Servico {
+  -String codigo
+  -String descricao
+  -BigDecimal precoBase
+  -Especialidade especialidade
+  -boolean revisao
+  -boolean trocaOleo
+  -int diasRetorno
+  -String motivoRetorno
+  +definirRetorno(int dias, String motivo)
+}
+class SolicitacaoCompra {
+  -int quantidade
+  -boolean automatica
+  -String motivo
+  -StatusSolicitacao status
+  -LocalDateTime dataCriacao
+  -LocalDateTime dataEncomenda
+  -LocalDateTime dataRecebimento
+  +automatica(Peca p, int demanda, LocalDateTime agora)$ SolicitacaoCompra
+  +encomendar(Usuario u, LocalDateTime agora)
+  +receber(Usuario u, LocalDateTime agora)
+  +cancelar(Usuario u, String motivo)
+  +getPrevisaoEntrega() LocalDate
+  +getCustoEstimado() BigDecimal
+}
+class LembreteCliente {
+  -TipoLembrete tipo
+  -String titulo
+  -LocalDate dataPrevista
+  -StatusLembrete status
+  -String observacao
+  +gerarAposEntrega(OrdemServico os, LocalDate data)$ List~LembreteCliente~
+  +trocaDeOleo(Veiculo v, AlertaOleo a, LocalDate hoje)$ LembreteCliente
+  +eAtendidoPor(OrdemServico os) boolean
+  +registrarContato(Usuario u, LocalDateTime agora, String anotacao)
+  +registrarRetorno(OrdemServico os)
+  +montarMensagem(LocalDate hoje) String
+}
+class AlertaOleo {
+  <<record>>
+  NivelAlerta nivel
+  int kmDesdeTroca
+  long diasDesdeTroca
+  int percentualKm
+  int percentualTempo
+  String motivo
+}
+
+class OrdemServico {
+  -String descricaoProblema
+  -int kmEntrada
+  -LocalDateTime dataAbertura
+  -StatusOS status
+  -LocalDateTime dataConclusao
+  -LocalDateTime dataEntrega
+  -String motivoCancelamento
+  +adicionarServico(Servico s)
+  +adicionarPeca(Peca p, int qtd)
+  +aplicarDesconto(BigDecimal pct, Usuario u)
+  +emitirOrcamento(Usuario u, LocalDateTime agora)
+  +revisarOrcamento(Usuario u, LocalDateTime agora, String motivo)
+  +aprovarOrcamento(Usuario u, LocalDateTime agora)
+  +atribuirMecanico(Mecanico m, Usuario u, LocalDateTime agora)
+  +iniciarExecucao(Usuario u, LocalDateTime agora) boolean
+  +concluir(Usuario u, LocalDateTime agora, String laudo)
+  +registrarPagamento(Pagamento p, Usuario u, LocalDateTime agora)
+  +entregar(Usuario u, LocalDateTime agora)
+  +cancelar(Usuario u, LocalDateTime agora, String motivo)
+  +abrirGarantia(int km, String problema, Usuario u, LocalDateTime agora) OrdemServico
+  -validarTransicao(StatusOS destino)
+}
+
+class Orcamento {
+  +VALIDADE_DIAS = 10$
+  -BigDecimal percentualDesconto
+  -LocalDate dataEmissao
+  -LocalDate dataAprovacao
+  ~adicionarItem(ItemOrcamento item)
+  ~aplicarDesconto(BigDecimal pct, Usuario u)
+  ~emitir(LocalDate hoje)
+  ~aprovar(LocalDate hoje)
+  +getTotal() BigDecimal
+  +estaVencido(LocalDate hoje) boolean
+}
+
+class ItemOrcamento {
+  <<abstract>>
+  -int quantidade
+  -BigDecimal valorUnitario
+  -boolean cobertoPorGarantia
+  +getDescricao() String*
+  +recursoDisponivel() boolean*
+  +consumirRecurso()*
+  #combinarCom(ItemOrcamento outro) ItemOrcamento*
+  +calcularSubtotal() BigDecimal
+}
+class ItemServico {
+  -String codigo
+  -String descricao
+  -Especialidade especialidade
+  -boolean revisao
+}
+class ItemPeca {
+  -String codigo
+  -String descricao
+}
+
+class EventoOS {
+  -LocalDateTime dataHora
+  -String usuario
+  -StatusOS statusAnterior
+  -StatusOS statusNovo
+  -String descricao
+}
+
+class Garantia {
+  +PRAZO_DIAS = 90$
+  -LocalDate dataInicio
+  -LocalDate dataFim
+  -int kmLimite
+  -int acionamentos
+  +estaVigente(LocalDate hoje, int km) boolean
+  +verificarVigencia(LocalDate hoje, int km)
+}
+
+class Pagamento {
+  <<abstract>>
+  -BigDecimal valorBase
+  -StatusPagamento status
+  -LocalDateTime dataRegistro
+  -LocalDateTime dataConfirmacao
+  +getForma() String*
+  +calcularValorFinal() BigDecimal*
+  +detalhar() String*
+  #confirmaNoAto() boolean*
+  +registrarCompensacao(LocalDateTime agora)
+  +estaEmAtraso(LocalDate hoje) boolean
+}
+class PagamentoPix {
+  -String codigoTransacao
+}
+class PagamentoCartao {
+  -int parcelas
+  -String bandeira
+  +getValorParcela() BigDecimal
+}
+class PagamentoBoleto {
+  -LocalDate vencimento
+  -String linhaDigitavel
+}
+
+class StatusOS {
+  <<enumeration>>
+  ABERTA
+  ORCADA
+  APROVADA
+  AGUARDANDO_PECA
+  EM_EXECUCAO
+  CONCLUIDA
+  ENTREGUE
+  CANCELADA
+  +getProximos() Set~StatusOS~
+  +podeIrPara(StatusOS destino) boolean
+}
+class Perfil {
+  <<enumeration>>
+  GERENTE
+  ATENDENTE
+  MECANICO
+  -Set~Permissao~ permissoes
+  -BigDecimal descontoMaximo
+}
+class TipoVeiculo {
+  <<enumeration>>
+  CARRO
+  MOTO
+  CAMINHAO
+  -BigDecimal fatorMaoDeObra
+  -int intervaloRevisaoKm
+  -int kmCoberturaGarantia
+  -int intervaloTrocaOleoKm
+  -int intervaloTrocaOleoMeses
+  -boolean exigeMecanicoPesados
+}
+class Permissao {
+  <<enumeration>>
+  GERENCIAR_USUARIOS
+  GERENCIAR_CLIENTES
+  GERENCIAR_ESTOQUE
+  GERENCIAR_CATALOGO
+  ABRIR_OS
+  ELABORAR_ORCAMENTO
+  APROVAR_ORCAMENTO
+  ATRIBUIR_MECANICO
+  EXECUTAR_OS
+  REGISTRAR_PAGAMENTO
+  ENTREGAR_VEICULO
+  CANCELAR_OS
+  ACIONAR_GARANTIA
+  VER_RELATORIOS
+  VER_RELATORIO_FINANCEIRO
+  RELACIONAMENTO_CLIENTE
+  SIMULAR_DATA
+}
+class Especialidade {
+  <<enumeration>>
+  GERAL
+  MOTOR
+  ELETRICA
+  SUSPENSAO_FREIOS
+  FUNILARIA_PINTURA
+}
+class StatusPagamento {
+  <<enumeration>>
+  PENDENTE
+  CONFIRMADO
+}
+class StatusSolicitacao {
+  <<enumeration>>
+  ABERTA
+  ENCOMENDADA
+  RECEBIDA
+  CANCELADA
+}
+class StatusLembrete {
+  <<enumeration>>
+  PENDENTE
+  CONTATADO
+  RETORNOU
+  DESCARTADO
+}
+class TipoLembrete {
+  <<enumeration>>
+  POS_VENDA
+  RETORNO_SERVICO
+  TROCA_OLEO
+}
+class NivelAlerta {
+  <<enumeration>>
+  EM_DIA
+  PROXIMA
+  VENCIDA
+  SEM_REGISTRO
+}
+
+Entidade <|-- Usuario
+Entidade <|-- Cliente
+Entidade <|-- Veiculo
+Entidade <|-- Peca
+Entidade <|-- Servico
+Entidade <|-- OrdemServico
+Entidade <|-- SolicitacaoCompra
+Entidade <|-- LembreteCliente
+Usuario <|-- Mecanico
+ItemOrcamento <|-- ItemServico
+ItemOrcamento <|-- ItemPeca
+Pagamento <|-- PagamentoPix
+Pagamento <|-- PagamentoCartao
+Pagamento <|-- PagamentoBoleto
+
+Cliente "1" -- "0..*" Veiculo : possui
+OrdemServico "0..*" --> "1" Veiculo : atende
+OrdemServico "0..*" --> "1" Cliente : cliente na abertura
+OrdemServico "0..*" --> "0..1" Mecanico : executada por
+OrdemServico "1" *-- "1" Orcamento
+OrdemServico "1" *-- "1..*" EventoOS : histórico
+OrdemServico "1" *-- "0..1" Pagamento
+OrdemServico "1" *-- "0..1" Garantia
+OrdemServico "0..*" --> "0..1" OrdemServico : origemGarantia
+Orcamento "1" *-- "0..*" ItemOrcamento : itens
+ItemPeca "0..*" --> "1" Peca
+ItemServico ..> Servico : copia os dados
+OrdemServico --> StatusOS
+Usuario --> Perfil
+Perfil --> Permissao
+Veiculo --> TipoVeiculo
+Mecanico --> Especialidade
+Servico --> Especialidade
+Pagamento --> StatusPagamento
+SolicitacaoCompra "0..*" --> "1" Peca : repõe
+SolicitacaoCompra --> StatusSolicitacao
+LembreteCliente "0..*" --> "1" Cliente
+LembreteCliente "0..*" --> "1" Veiculo
+LembreteCliente "0..*" --> "0..1" OrdemServico : origem
+LembreteCliente "0..*" --> "0..1" OrdemServico : retorno
+LembreteCliente --> StatusLembrete
+LembreteCliente --> TipoLembrete
+Veiculo ..> AlertaOleo : cria
+AlertaOleo --> NivelAlerta

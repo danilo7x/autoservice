@@ -1,0 +1,17 @@
+stateDiagram-v2
+direction LR
+[*] --> ABERTA : abrir OS
+ABERTA --> ORCADA : emitir orçamento
+ORCADA --> ABERTA : revisar orçamento
+ORCADA --> APROVADA : cliente aprova (até 10 dias)
+APROVADA --> EM_EXECUCAO : iniciar (com estoque)
+APROVADA --> AGUARDANDO_PECA : iniciar (sem estoque)
+AGUARDANDO_PECA --> EM_EXECUCAO : retomar após reposição
+EM_EXECUCAO --> CONCLUIDA : concluir com laudo
+CONCLUIDA --> ENTREGUE : pagamento confirmado
+ABERTA --> CANCELADA
+ORCADA --> CANCELADA : cliente recusa
+APROVADA --> CANCELADA
+AGUARDANDO_PECA --> CANCELADA
+ENTREGUE --> [*]
+CANCELADA --> [*]
