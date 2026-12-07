@@ -98,6 +98,44 @@ docs/diagrama-interativo.html  diagrama clicável com a explicação de cada cla
 docs/RELATORIO-DIAGRAMA.md   explicação bloco a bloco e perguntas prováveis
 ```
 
+### Como o código foi desenvolvido
+
+**Papel de cada camada**
+
+| Camada | O que faz | O que não faz |
+|---|---|---|
+| `modelo` | Guarda o estado e protege as regras: valida transições de status, calcula valores, lança as exceções do domínio. | Não sabe quem está logado nem como os dados são gravados. |
+| `servico` | Um método por caso de uso: exige a permissão (`Sessao.exigir`), busca os objetos no repositório, chama o modelo e manda gravar. | Não repete regra que já está no modelo. |
+| `web` | Recebe HTTP, lê o JSON, chama o serviço e devolve JSON. Converte cada grupo de exceção num código HTTP. | Não decide nada: o navegador só mostra o que o servidor responde. |
+| `repositorio` / `persistencia` | `Repositorio<T>` guarda as entidades em memória; `ArquivoDados` grava tudo em arquivo após cada alteração. | Não conhece regras de negócio. |
+
+**Caminho de uma requisição (exemplo: abrir uma OS)**
+
+1. O navegador envia `POST /api/ordens` com o veículo, a km e o problema relatado.
+2. `ApiAutoService` lê o corpo e chama `ServicoOrdemServico.abrir(...)`.
+3. O serviço exige a permissão `ABRIR_OS`, busca o veículo e aplica as verificações que envolvem outras entidades:
+
+   ```java
+   Usuario usuario = ctx.sessao().exigir(Permissao.ABRIR_OS);
+   Veiculo veiculo = ctx.banco().getVeiculos().obter(veiculoId, "Veículo");
+   verificarSemOSAtiva(veiculo);                                  // RN07
+   pagamentos.verificarAdimplencia(veiculo.getProprietario());   // RN15
+   OrdemServico os = new OrdemServico(veiculo, kmAtual, problema, usuario, Relogio.agora());
+   ```
+
+4. O construtor de `OrdemServico` atualiza a km do veículo (`Veiculo.atualizarQuilometragem`, que recusa km menor, RN18) e registra o primeiro `EventoOS`.
+5. O serviço salva no repositório e chama `ctx.salvar()`, que grava o arquivo de dados.
+6. Se qualquer passo lançar exceção, nada é gravado e a API responde com o código HTTP e a mensagem da exceção, que a interface mostra ao usuário.
+
+**Critérios que guiaram a modelagem**
+
+- **Regra no dono do dado.** Quem tem o status é quem decide se pode mudar de status (`OrdemServico.validarTransicao`); quem tem o estoque é quem sabe se tem peça (`Peca.temDisponivel`).
+- **Subclasse só quando o comportamento muda.** Quando só os valores mudam, um enum com atributos resolve (`TipoVeiculo`, `Perfil`). Herança ficou em `Pagamento`, `ItemOrcamento` e `Mecanico`.
+- **Métodos sensíveis com visibilidade de pacote.** `Orcamento.emitir`, `Mecanico.assumirExecucao` e `Veiculo.registrarRevisao` só podem ser chamados de dentro do pacote `modelo`, ou seja, pela `OrdemServico`, que controla o fluxo.
+- **Valores congelados no histórico.** Itens do orçamento copiam preço, descrição e especialidade no lançamento; mudanças futuras no catálogo não alteram OS antigas.
+- **Uma fonte única de data (`Relogio`).** Permite simular a passagem do tempo sem mudar o relógio do computador e testar prazos.
+- **Verificação automática.** Cada regra nova ganhou uma checagem em `VerificacaoRegras`, que roda sobre uma cópia temporária da base (hoje são 92).
+
 ---
 
 ## 3. Funcionalidades
@@ -270,8 +308,8 @@ Validações de formato (CPF com dígitos verificadores, placa antiga ou Mercosu
 9. **Recall:** avisar os clientes cujos veículos sejam de modelo e ano afetados.
 10. **Horas reais × estimadas:** medir a produtividade comparando o tempo gasto com o padrão do catálogo.
 11. **Envio do pedido ao fornecedor** por e-mail ou integração (hoje o pedido é gerado e acompanhado dentro do sistema, e a encomenda é registrada manualmente).
-13. **Envio automático das mensagens** ao cliente (hoje o sistema monta o texto e abre o WhatsApp; quem envia é o atendente).
-12. **Desconto de fidelidade** para clientes com mais de 5 OS no ano.
+12. **Envio automático das mensagens** ao cliente (hoje o sistema monta o texto e abre o WhatsApp; quem envia é o atendente).
+13. **Desconto de fidelidade** para clientes com mais de 5 OS no ano.
 
 ---
 
@@ -299,7 +337,7 @@ AutoServiceException
     └── RegistroVinculadoException       remoção que quebraria vínculos
 ```
 
-**Por que exceções não verificadas?** Uma regra violada é sempre tratada do mesmo jeito (mostrar a mensagem e voltar ao menu). Exceções verificadas obrigariam cada método do domínio e dos serviços a declarar `throws` sem ganho real. A hierarquia ainda permite tratar casos específicos quando necessário.
+**Por que exceções não verificadas?** Uma regra violada é sempre tratada do mesmo jeito (a API devolve o código HTTP e a interface mostra a mensagem). Exceções verificadas obrigariam cada método do domínio e dos serviços a declarar `throws` sem ganho real. A hierarquia ainda permite tratar casos específicos quando necessário.
 
 ---
 
@@ -313,47 +351,140 @@ AutoServiceException
 
 ## 11. Situações que podem impactar a aplicação
 
-Cada situação segue a lógica **situação → problema → impacto → mitigação** e está ligada a classes do código.
+Cada situação segue a lógica **situação → problema → impacto → mitigação** e aponta as classes envolvidas. Quando a mitigação está implementada, o trecho de código que a garante aparece junto.
+
+| # | Situação | Gravidade | Mitigação |
+|---|---|---|---|
+| 1 | Dois mecânicos disputam a última peça | Alta (carro parado sem peça) | Contida pela arquitetura atual; correção definitiva proposta |
+| 2 | Preço da peça muda depois do orçamento | Alta (risco legal, CDC) | **Implementada** |
+| 3 | Boleto nunca pago, veículo no pátio | Média (receita e espaço) | **Implementada em parte** |
+| 4 | Quilometragem digitada errada | Média (dados permanentes errados) | Proposta, não implementada |
+| 5 | Queda de energia durante a gravação | Crítica (perda da base) | **Implementada** |
 
 ### 1. Dois mecânicos disputam a última unidade de uma peça
 
 - **Situação:** Rita e João iniciam, quase ao mesmo tempo, duas OS que usam o último Kit de correia dentada em estoque.
-- **Problema:** `OrdemServico.iniciarExecucao()` primeiro consulta `ItemPeca.recursoDisponivel()` (que chama `Peca.temDisponivel`) e só depois chama `consumirRecurso()` (`Peca.baixarEstoque`). Entre a verificação e a baixa, a segunda execução também passa na verificação.
+- **Problema:** `OrdemServico.iniciarExecucao()` primeiro consulta se há estoque e só depois dá baixa. É o padrão "verificar e depois agir" (*check-then-act*): entre as duas linhas, a segunda execução também passa na verificação.
+
+  ```java
+  List<ItemOrcamento> semEstoque = orcamento.getItens().stream()
+          .filter(item -> !item.recursoDisponivel())   // 1. verifica (Peca.temDisponivel)
+          .toList();
+  // ... se faltar peça, a OS vai para AGUARDANDO_PECA
+  orcamento.getItens().forEach(ItemOrcamento::consumirRecurso);   // 2. dá baixa (Peca.baixarEstoque)
+  ```
+
 - **Impacto:** uma das OS começa sem a peça. O veículo fica desmontado no elevador, ocupando a vaga, e o prazo prometido ao cliente estoura.
-- **Mitigação:** tornar verificação e baixa atômicas com um método `Peca.reservar(qtd)` sincronizado ou com controle de versão (lock otimista), que lança `EstoqueInsuficienteException` na segunda chamada; essa OS vai para `AGUARDANDO_PECA`. Hoje a interface web atende uma requisição por vez (o `ServidorWeb` usa um executor de uma única thread), então o risco não se materializa; é o primeiro ponto a tratar se o servidor passar a atender requisições em paralelo.
-- **Classes:** `OrdemServico`, `ItemPeca`, `Peca`.
+- **O que já protege hoje:** o servidor processa uma requisição por vez, então as duas chamadas nunca se intercalam:
+
+  ```java
+  servidor.setExecutor(Executors.newSingleThreadExecutor());   // ServidorWeb
+  ```
+
+  Além disso, a baixa é **tudo ou nada**: se qualquer peça da OS faltar, nenhuma é baixada e a OS vai para `AGUARDANDO_PECA`, o que dispara a reposição automática (RN25).
+- **Correção definitiva (não implementada):** juntar verificação e baixa num único método sincronizado, para quando o servidor passar a atender em paralelo:
+
+  ```java
+  public synchronized void reservar(int quantidade) {
+      if (quantidadeEmEstoque < quantidade) {
+          throw new EstoqueInsuficienteException(...);   // a segunda chamada cai aqui
+      }
+      quantidadeEmEstoque -= quantidade;
+  }
+  ```
+
+  Com banco de dados, o equivalente é um controle de versão (*lock* otimista) na linha da peça.
+- **Classes:** `OrdemServico`, `ItemPeca`, `Peca`, `ServidorWeb`.
 
 ### 2. O preço da peça muda depois que o orçamento foi emitido
 
 - **Situação:** o fornecedor reajusta o kit de correia de R$ 349 para R$ 420 entre a emissão do orçamento (dia 1) e a aprovação do cliente (dia 5).
 - **Problema:** se `ItemPeca` calculasse o subtotal lendo `Peca.getPrecoUnitario()` na hora, o total aprovado mudaria sem o cliente saber.
 - **Impacto:** cobrança acima do orçado, contrariando o CDC (o orçamento obriga a oficina durante a validade), e reclamação do cliente.
-- **Mitigação (implementada):** `ItemOrcamento` congela `valorUnitario` no lançamento, o `Orcamento` emitido não aceita alterações e, passados 10 dias, `OrcamentoExpiradoException` obriga a revisar e reemitir já com o preço novo.
+- **Mitigação (implementada), em três camadas:**
+  1. **Preço congelado.** O item guarda o valor no momento do lançamento, num atributo `final`; o subtotal usa esse valor, nunca o preço atual do catálogo.
+
+     ```java
+     private final BigDecimal valorUnitario;           // ItemOrcamento
+     ...
+     return Moeda.arredondar(valorUnitario.multiply(BigDecimal.valueOf(quantidade)));
+     ```
+
+  2. **Orçamento emitido é imutável.** `Orcamento.verificarEditavel` recusa qualquer alteração depois da emissão (RN02); para mudar, a OS precisa voltar para Aberta (revisão).
+  3. **Validade de 10 dias.** Depois disso, `Orcamento.aprovar` lança `OrcamentoExpiradoException`, e a oficina revisa e reemite já com o preço novo (RN01).
 - **Classes:** `ItemOrcamento`, `ItemPeca`, `Orcamento`, `Peca`.
 
 ### 3. Boleto nunca pago e veículo parado no pátio
 
 - **Situação:** o cliente escolhe boleto, o serviço é concluído e o boleto vence sem pagamento.
-- **Problema:** o `PagamentoBoleto` fica `PENDENTE` indefinidamente. A `OrdemServico` permanece `CONCLUIDA` e `entregar()` lança `PagamentoPendenteException`, então o veículo não sai.
+- **Problema:** o `PagamentoBoleto` fica `PENDENTE` indefinidamente. A `OrdemServico` permanece `CONCLUIDA` e `entregar()` recusa a entrega:
+
+  ```java
+  if (!pagamento.isConfirmado()) {
+      throw new PagamentoPendenteException("Pagamento via " + pagamento.getForma()
+              + " aguardando compensação. O veículo só é liberado após a confirmação.");
+  }
+  ```
+
 - **Impacto:** pátio ocupado, responsabilidade pela guarda do veículo e receita não realizada.
-- **Mitigação:** (implementada) `estaEmAtraso()` marca a inadimplência, `ServicoPagamento.verificarAdimplencia` bloqueia novas OS do cliente e o relatório de inadimplentes apoia a cobrança; (não implementada) taxa de permanência diária e troca da forma de pagamento (regras 1 e 6 da seção 8).
+- **Mitigação (implementada):**
+  - O boleto sabe dizer se está em atraso (polimorfismo: Pix e cartão nunca ficam em atraso):
+
+    ```java
+    public boolean estaEmAtraso(LocalDate hoje) {          // PagamentoBoleto
+        return !isConfirmado() && hoje.isAfter(vencimento);
+    }
+    ```
+
+  - Na abertura de qualquer nova OS, `ServicoPagamento.verificarAdimplencia` procura boletos em atraso do cliente e lança `ClienteInadimplenteException` com os números das OS pendentes (RN15).
+  - O relatório de inadimplentes lista esses clientes para a cobrança, e a simulação de data (+30 dias) permite mostrar o caso na demonstração.
+- **Mitigação (não implementada):** taxa de permanência diária após 5 dias e troca da forma de pagamento (cancelar o boleto e pagar via Pix ou cartão), regras 1 e 6 da seção 8.
 - **Classes:** `PagamentoBoleto`, `OrdemServico`, `ServicoPagamento`, `Cliente`.
 
 ### 4. Quilometragem digitada errada na abertura da OS
 
 - **Situação:** o atendente digita 1.824.000 km em vez de 182.400 km ao abrir a OS do caminhão.
-- **Problema:** como `Veiculo.atualizarQuilometragem()` impede que o hodômetro regrida, o erro fica permanente: a próxima OS com a km correta é recusada (`DadoInvalidoException`), `Garantia.kmLimite` é calculado a partir do valor errado e `isRevisaoVencida()` passa a apontar revisão vencida.
-- **Impacto:** garantia com limite incorreto, alertas falsos de revisão e OS bloqueadas até alguém corrigir a base.
-- **Mitigação (não implementada):** pedir confirmação quando o salto desde a última OS for muito maior que o esperado (por exemplo, mais de 50.000 km) e permitir que o gerente corrija a km com registro no histórico (`EventoOS`).
-- **Classes:** `Veiculo`, `OrdemServico`, `Garantia`.
+- **Problema:** a regra que impede o hodômetro de regredir (RN18) está correta, mas torna o erro permanente:
+
+  ```java
+  public void atualizarQuilometragem(int km) {          // Veiculo
+      if (km < quilometragem) {
+          throw new DadoInvalidoException("A quilometragem não pode diminuir: ...");
+      }
+      quilometragem = km;
+  }
+  ```
+
+  A próxima OS com a km correta é recusada, `Garantia.kmLimite` é calculado a partir do valor errado e `isRevisaoVencida()` passa a apontar revisão vencida.
+- **Impacto:** garantia com limite incorreto, alertas falsos de revisão e de troca de óleo, e OS bloqueadas até alguém corrigir a base.
+- **Mitigação proposta (não implementada):**
+  1. **Prevenir:** na abertura, comparar a km informada com a média de uso do veículo (a mesma que `ServicoRelacionamento.estimarKmAtual` já calcula). Se o salto passar de um limite (por exemplo, 50.000 km desde a última OS), a interface pede confirmação antes de gravar.
+  2. **Corrigir:** um método `Veiculo.corrigirQuilometragem(km, motivo)`, exclusivo do gerente, que aceita valor menor e registra a correção como `EventoOS`, mantendo a rastreabilidade.
+- **Classes:** `Veiculo`, `OrdemServico`, `Garantia`, `ServicoRelacionamento`.
 
 ### 5. Queda de energia durante a gravação do arquivo
 
 - **Situação:** a luz cai enquanto `ArquivoDados.salvar()` grava a base logo após a entrega de um veículo.
 - **Problema:** se a gravação fosse feita direto no arquivo principal, ele ficaria pela metade, e no próximo início o `ObjectInputStream` lançaria exceção ao carregar.
 - **Impacto:** perda de toda a base (clientes, OS, garantias e histórico) e oficina parada.
-- **Mitigação (implementada):** a gravação vai para `autoservice.dat.tmp`, a versão anterior é copiada para `.bak` e só então o arquivo principal é substituído com `Files.move(..., ATOMIC_MOVE)`. Se o principal estiver ilegível, `carregar()` recupera o `.bak` e avisa; se os dois falharem, `App` oferece mover o arquivo danificado e começar uma base nova.
-- **Classes:** `ArquivoDados`, `BancoDeDados`, `App`.
+- **Mitigação (implementada):** a gravação é feita em três passos, e o arquivo principal só é trocado quando o novo já está completo:
+
+  ```java
+  // 1. grava tudo num arquivo temporário
+  try (ObjectOutputStream saida = new ObjectOutputStream(
+          new BufferedOutputStream(Files.newOutputStream(temporario)))) {
+      saida.writeObject(banco);
+  }
+  // 2. guarda a versão anterior como backup
+  if (Files.exists(arquivo)) {
+      Files.copy(arquivo, backup, StandardCopyOption.REPLACE_EXISTING);
+  }
+  // 3. troca o principal de uma vez (ou acontece inteira, ou não acontece)
+  Files.move(temporario, arquivo, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+  ```
+
+  Na leitura, `ArquivoDados.carregar()` tenta o arquivo principal; se estiver ilegível, recupera o `.bak` e avisa. Se os dois falharem (ou se o arquivo for de uma versão antiga das classes), `AppWeb.carregarBase()` guarda o arquivo danificado na pasta de dados e começa uma base nova, sem travar o sistema.
+- **Classes:** `ArquivoDados`, `BancoDeDados`, `AppWeb`.
 
 ---
 
